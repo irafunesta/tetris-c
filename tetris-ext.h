@@ -44,3 +44,6 @@ void checkLines();
 
 // Draw arena
 void drawArena();
+
+//Formula to calculate the score threshold to increment the level
+int calculateScoreThreshold();

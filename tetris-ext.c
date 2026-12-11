@@ -22,8 +22,12 @@ const int tetrominoes[7][16] = {
 int arena[A_HEIGHT][A_WIDTH];
 
 uint32_t score = 0;
+uint32_t level = 1;
+uint32_t levelThreshold = 0;
+uint32_t totalClearedLines = 0;
 bool gameOver = false;
 int currTetrominoIdx;
+int nextTetrominoIdx;
 int currRotation = 0;
 int currX = A_WIDTH / 2;
 int currY = 0;
@@ -31,9 +35,13 @@ int currY = 0;
 int main() {
     printf("\e[2J\e[H");  // clear screen
     memset(arena, 0, sizeof(arena[0][0]) * A_HEIGHT * A_WIDTH);
+    nextTetrominoIdx = rand() % 7;
     newTetromino();
 
+    levelThreshold = calculateScoreThreshold();
+
     const int targetFrameTime = 500;
+    const int levelSpeedUpTime = 50;
     clock_t lastTime = clock();
 
     while (!gameOver) {
@@ -41,7 +49,7 @@ int main() {
         clock_t elapsed = getMs(now, lastTime);
         processInputs();
 
-        if (elapsed >= targetFrameTime) {
+        if (elapsed >= targetFrameTime - (level * levelSpeedUpTime) ) {
             if (!moveDown()) {
                 addToArena();
                 checkLines();
@@ -118,11 +126,13 @@ void bbFree(BufferBuilder *bb) {
 }
 
 void newTetromino() {
-    currTetrominoIdx = rand() % 7;
+    currTetrominoIdx = nextTetrominoIdx;
     currRotation = 0;
     currX = (A_WIDTH / 2) - (T_WIDTH / 2);
     currY = 0;
     gameOver = !validPos(currTetrominoIdx, currRotation, currX, currY);
+
+    nextTetrominoIdx = rand() % 7;
 }
 
 bool validPos(int tetromino, int rotation, int posX, int posY) {
@@ -254,28 +264,84 @@ void checkLines() {
 
     if (0 < clearedLines) {
         score += 100 * clearedLines;
+
+        if ( score >= levelThreshold) {
+            level++;
+            levelThreshold = calculateScoreThreshold();
+        }
+
+        totalClearedLines += clearedLines;
     }
+}
+
+int calculateScoreThreshold() {
+    return score + ((level + 12) * 100);
 }
 
 void drawArena() {
     printf("\e[?25l");   // hide cursor
     printf("\e[H");      // reset cursor position
+
+    //white
+    printf("\e[0m");  // reset style
+    printf("\e[1m");  // set style
+    printf("Next\n");
+
+    //grey board
     printf("\e[0m");     // reset style
     printf("\e[2;37m");  // set style
+    
 
     BufferBuilder *bb = bbCreate(512);
     if (!bb) {
         return;
     }
 
+    //next piece start ?
+    bbAppend(bb, "\xda"); //corner
+    for (int x = 0; x < (T_WIDTH * 2); x++) {
+        bbAppend(bb, "\xc4");
+    }
+    bbAppend(bb, "\xbf\n"); 
+    for (int y = 0; y < T_HEIGHT; y++) {
+        bbAppend(bb, "\xb3"); //left border of a row
+
+        for (int x = 0; x < T_WIDTH; x++) {
+            int rotatedPos = rotate(x, y, 0); // the next piece has a fixed rotation
+            bool xyFilled = 1 == tetrominoes[nextTetrominoIdx][rotatedPos];
+
+            if (xyFilled) {
+                bbAppend(bb, "\e[0;37m");
+                bbAppend(bb, "\xdb\xdb");
+                bbAppend(bb, "\e[2;37m");
+            } else {
+                bbAppend(bb, ". ");
+            }
+        }
+
+        bbAppend(bb, "\xb3"); //right border
+        bbAppend(bb, "\n"); //next line
+    }
+    //closing the next piece
+    bbAppend(bb, "\xc0"); //corner
+    for (int x = 0; x < (T_WIDTH * 2); x++) {
+        bbAppend(bb, "\xc4");
+    }
+    bbAppend(bb, "\xd9\n"); 
+
+
+    //Top border of the arena
     bbAppend(bb, "\xda");
     for (int x = 0; x < (A_WIDTH * 2); x++) {
         bbAppend(bb, "\xc4");
     }
+    //xbf -> corner, \n reset cursor
     bbAppend(bb, "\xbf\n");
+    
+    
 
     for (int y = 0; y < A_HEIGHT; y++) {
-        bbAppend(bb, "\xb3");
+        bbAppend(bb, "\xb3"); //left border of a row
 
         for (int x = 0; x < A_WIDTH; x++) {
             int rotatedPos = rotate(x - currX, y - currY, currRotation);
@@ -296,8 +362,8 @@ void drawArena() {
             }
         }
 
-        bbAppend(bb, "\xb3");
-        bbAppend(bb, "\n");
+        bbAppend(bb, "\xb3"); //right border
+        bbAppend(bb, "\n"); //next line
     }
 
     bbAppend(bb, "\xc0");
@@ -310,7 +376,9 @@ void drawArena() {
 
     printf("\e[0m");  // reset style
     printf("\e[1m");  // set style
-    printf("\n\nScore: %d\n\n", score);
+    printf("\n\nScore: %d\n", score);
+    printf("Level: %d\n", level);
+    printf("Lines: %d\n", totalClearedLines);
 
     bbFree(bb);
 }
