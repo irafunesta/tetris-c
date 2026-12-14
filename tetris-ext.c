@@ -32,6 +32,8 @@ int currRotation = 0;
 int currX = A_WIDTH / 2;
 int currY = 0;
 
+bool endGame = false;
+
 int main() {
     printf("\e[2J\e[H");  // clear screen
     memset(arena, 0, sizeof(arena[0][0]) * A_HEIGHT * A_WIDTH);
@@ -44,18 +46,20 @@ int main() {
     const int levelSpeedUpTime = 50;
     clock_t lastTime = clock();
 
-    while (!gameOver) {
+    while (!endGame) {
         clock_t now = clock();
         clock_t elapsed = getMs(now, lastTime);
         processInputs();
 
-        if (elapsed >= targetFrameTime - (level * levelSpeedUpTime) ) {
-            if (!moveDown()) {
-                addToArena();
-                checkLines();
-                newTetromino();
+        if (!gameOver) {
+            if (elapsed >= targetFrameTime - (level * levelSpeedUpTime) ) {
+                if (!moveDown()) {
+                    addToArena();
+                    checkLines();
+                    newTetromino();
+                }
+                lastTime = now;
             }
-            lastTime = now;
         }
 
         drawArena();
@@ -64,9 +68,27 @@ int main() {
 
     printf("\e[2J\e[H");  // clear screen
     printf("\e[6;37m");   // set style
-    printf("GAME OVER\nScore: %d\n", score);
+    printf("Good Bye\nScore: %d\n", score);
     printf("\e[0m");  // reset style
     return 0;
+}
+
+void resetGame() {
+
+    score = 0;
+    level = 1;
+    totalClearedLines = 0;
+    gameOver = false;
+    currRotation = 0;
+    currX = A_WIDTH / 2;
+    currY = 0;
+
+    printf("\e[2J\e[H");  // clear screen
+    memset(arena, 0, sizeof(arena[0][0]) * A_HEIGHT * A_WIDTH);
+    nextTetrominoIdx = rand() % 7;
+    newTetromino();
+
+    levelThreshold = calculateScoreThreshold();
 }
 
 clock_t getMs(clock_t start, clock_t end) {
@@ -178,30 +200,48 @@ void processInputs() {
         return;
     }
 
+    // Y 89, y 121. N 78, n 110
+
     while (_kbhit()) {
         int key = _getch();
-        switch (key) {
-        case 32:  // Spacebar
-            int nextRotation = (currRotation + 1) % 4;
-            if (validPos(currTetrominoIdx, nextRotation, currX, currY)) {
-                currRotation = nextRotation;
+
+        if (!gameOver) {
+            switch (key) {
+            case 32:  // Spacebar
+                int nextRotation = (currRotation + 1) % 4;
+                if (validPos(currTetrominoIdx, nextRotation, currX, currY)) {
+                    currRotation = nextRotation;
+                }
+                break;
+            case 75:  // Left arrow key
+                if (validPos(currTetrominoIdx, currRotation, currX - 1, currY)) {
+                    currX--;
+                }
+                break;
+            case 77:  // Right arrow key
+                if (validPos(currTetrominoIdx, currRotation, currX + 1, currY)) {
+                    currX++;
+                }
+                break;
+            case 80:  // Down arrow key
+                if (validPos(currTetrominoIdx, currRotation, currX, currY + 1)) {
+                    currY++;
+                }
+                break;
             }
-            break;
-        case 75:  // Left arrow key
-            if (validPos(currTetrominoIdx, currRotation, currX - 1, currY)) {
-                currX--;
+        }
+        else {
+            switch (key) {
+                case 89:
+                case 121:
+                    //yes continue
+                    resetGame();
+                    break;
+                case 78:
+                case 110:
+                    endGame = true;
+                    break;
             }
-            break;
-        case 77:  // Right arrow key
-            if (validPos(currTetrominoIdx, currRotation, currX + 1, currY)) {
-                currX++;
-            }
-            break;
-        case 80:  // Down arrow key
-            if (validPos(currTetrominoIdx, currRotation, currX, currY + 1)) {
-                currY++;
-            }
-            break;
         }
     }
 }
@@ -338,8 +378,6 @@ void drawArena() {
     //xbf -> corner, \n reset cursor
     bbAppend(bb, "\xbf\n");
     
-    
-
     for (int y = 0; y < A_HEIGHT; y++) {
         bbAppend(bb, "\xb3"); //left border of a row
 
@@ -376,9 +414,18 @@ void drawArena() {
 
     printf("\e[0m");  // reset style
     printf("\e[1m");  // set style
-    printf("\n\nScore: %d\n", score);
-    printf("Level: %d\n", level);
-    printf("Lines: %d\n", totalClearedLines);
+
+    if (!gameOver) {
+        
+        printf("\n\nScore: %d\n", score);
+        printf("Level: %d\n", level);
+        printf("Lines: %d\n", totalClearedLines);
+    }
+    else {
+        printf("\n\nGAME OVER  \n");
+        printf("Score: %d\n", score);
+        printf("Continue ? [Y/N]\n");
+    }
 
     bbFree(bb);
 }

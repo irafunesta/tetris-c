@@ -47,3 +47,6 @@ void drawArena();
 
 //Formula to calculate the score threshold to increment the level
 int calculateScoreThreshold();
+
+//Restart from Game Over
+void resetGame();
